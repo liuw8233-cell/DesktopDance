@@ -3,11 +3,11 @@ using System.Collections.Generic;
 
 namespace DesktopDance
 {
-    public enum DanceMode { Snake = 0, Figure = 1, Groove = 2, Free = 3 }
+    public enum DanceMode { Snake = 0, Figure = 1, Groove = 2, Free = 3, Shuffle = 4, Boxing = 5, Jacks = 6, Heart = 7, Orbit = 8 }
 
     public static class DanceModes
     {
-        public static readonly DanceMode[] All = { DanceMode.Snake, DanceMode.Figure, DanceMode.Groove, DanceMode.Free };
+        public static readonly DanceMode[] All = { DanceMode.Snake, DanceMode.Figure, DanceMode.Groove, DanceMode.Free, DanceMode.Shuffle, DanceMode.Boxing, DanceMode.Jacks, DanceMode.Heart, DanceMode.Orbit };
 
         /// <summary>给用户看的模式名，跟着界面语言走（英文和 Mac 版一致）。</summary>
         public static string Title(DanceMode m)
@@ -17,6 +17,11 @@ namespace DesktopDance
                 case DanceMode.Snake: return L.T("列队", "Line");
                 case DanceMode.Figure: return L.T("打篮球", "Basketball");
                 case DanceMode.Groove: return L.T("律动", "Groove");
+                case DanceMode.Shuffle: return L.T("鬼步舞", "Shuffle");
+                case DanceMode.Boxing: return L.T("拳击", "Boxing");
+                case DanceMode.Jacks: return L.T("开合跳", "Jumping Jacks");
+                case DanceMode.Heart: return L.T("爱心", "Heart");
+                case DanceMode.Orbit: return L.T("双环星轨", "Orbit");
                 default: return L.T("自由", "Free");
             }
         }
@@ -29,6 +34,11 @@ namespace DesktopDance
                 case DanceMode.Snake: return "列队";
                 case DanceMode.Figure: return "打篮球";
                 case DanceMode.Groove: return "律动";
+                case DanceMode.Shuffle: return "鬼步舞";
+                case DanceMode.Boxing: return "拳击";
+                case DanceMode.Jacks: return "开合跳";
+                case DanceMode.Heart: return "爱心";
+                case DanceMode.Orbit: return "双环星轨";
                 default: return "自由";
             }
         }
@@ -122,6 +132,11 @@ namespace DesktopDance
                 case DanceMode.Snake: return Snake(n, tempo);
                 case DanceMode.Figure: return Figure(n, tempo);
                 case DanceMode.Groove: return Groove(n, tempo);
+                case DanceMode.Shuffle:
+                case DanceMode.Boxing:
+                case DanceMode.Jacks: return HumanDance(n, tempo);
+                case DanceMode.Heart:
+                case DanceMode.Orbit: return Formation(n, tempo);
                 default: return Free(n, tempo);
             }
         }
@@ -626,6 +641,124 @@ namespace DesktopDance
                 double py = pts[i].Y + hop - IconSize * k * 0.5 * (1 - sy);                               // 压扁时底边贴地
                 double rot = 0.17 * Amp * (0.5 + e) * Math.Sin(Math.PI * bf + alt);
                 result[i] = new Pose(new Vec(px, py), rot, k * sx, k * sy, 1, i);
+            }
+            return result;
+        }
+
+
+        // ---------- 新动作：无球小人，按节拍驱动骨架，图标全部用于身体 ----------
+        Pose[] HumanDance(int n, Tempo T)
+        {
+            if (n < 8) return Ring(n, T);
+            RectD s = Stage;
+            double b = T.Beat - modeBeat0;
+            double a = M.Clamp(Amp, 0.3, 2) * (0.85 + 0.15 * M.Clamp(T.Energy, 0, 1));
+            double w = Math.Sin(Math.PI * b), q = Math.Cos(Math.PI * b);
+            double p = Math.Sin(Math.PI * b / 2);
+            double x = 0, lift = 0, lean = 0, spread = 0.12;
+            double footP = 0, footM = 0, stepP = 0, stepM = 0;
+            double upperP = 0.45, upperM = 0.45, bendP = 0.6, bendM = 0.6;
+            if (Mode == DanceMode.Shuffle)
+            {
+                x = 0.12 * a * p;
+                lean = 0.16 * a * w;
+                lift = 0.025 * a * (1 - Math.Abs(q));
+                stepP = 0.10 * a * w; stepM = -stepP;
+                footP = 0.095 * a * Math.Max(0, q);
+                footM = 0.095 * a * Math.Max(0, -q);
+                upperP = 0.65 + 0.42 * a * w; upperM = 0.65 - 0.42 * a * w;
+                bendP = 1.15 + 0.35 * q; bendM = 1.15 - 0.35 * q;
+            }
+            else if (Mode == DanceMode.Boxing)
+            {
+                double jabP = Math.Pow(Math.Max(0, w), 2);
+                double jabM = Math.Pow(Math.Max(0, -w), 2);
+                x = 0.055 * a * w; lean = 0.24 * a * w;
+                lift = -0.035 * (1 - Math.Abs(w)); spread = 0.17;
+                upperP = 0.72 + 0.95 * jabP; upperM = 0.72 + 0.95 * jabM;
+                bendP = 1.85 * (1 - jabP); bendM = 1.85 * (1 - jabM);
+            }
+            else
+            {
+                double open = (1 - Math.Cos(Math.PI * b)) * 0.5;
+                spread = 0.08 + 0.15 * a * open;
+                lift = 0.075 * a * Math.Abs(w);
+                footP = footM = lift;
+                upperP = upperM = 0.13 + (2.55 + 0.18 * a) * open;
+                bendP = bendM = 0.15 * (1 - open);
+            }
+            var hip = new Vec(x, 0.41 + lift);
+            var up = new Vec(Math.Sin(lean), Math.Cos(lean));
+            var right = new Vec(Math.Cos(lean), -Math.Sin(lean));
+            Vec neck = hip + up * 0.29, head = neck + up * 0.115;
+            Vec shP = neck + right * 0.085, shM = neck - right * 0.085;
+            Vec Dir(double side, double angle) => new Vec(side * Math.Sin(angle), -Math.Cos(angle));
+            Vec elP = shP + Dir(1, upperP) * 0.15, elM = shM + Dir(-1, upperM) * 0.15;
+            Vec handPlus = elP + Dir(1, upperP + bendP) * 0.15;
+            Vec handMinus = elM + Dir(-1, upperM + bendM) * 0.15;
+            Vec hp = hip + new Vec(0.05, 0), hm = hip - new Vec(0.05, 0);
+            Ik(hp, new Vec(x + spread + stepP, footP), 0.23, 0.23, 1, out Vec kp, out Vec fp);
+            Ik(hm, new Vec(x - spread + stepM, footM), 0.23, 0.23, -1, out Vec km, out Vec fm);
+            double H = Math.Max(1, Math.Min(s.H * 0.78, s.W * 0.68));
+            var origin = new Vec(s.MidX, s.MidY - H * 0.5);
+            double[] weights = { 0.49, 0.29, 0.38, 0.38, 0.46, 0.46 };
+            int[] counts = Allocate(n, weights);
+            double scale = Math.Min(BaseScale, Math.Max(0.20, 2.46 * H / n / Math.Max(IconSize, 1)));
+            var result = new Pose[n]; int index = 0;
+            void Emit(Vec v, double rot, double z) => result[index++] = new Pose(origin + v * H, rot, scale, scale, 1, z);
+            for (int j = 0; j < counts[0]; j++)
+            {
+                double t = 2 * Math.PI * j / counts[0];
+                Vec v = counts[0] < 3 ? head : head + new Vec(Math.Cos(t), Math.Sin(t)) * 0.078;
+                Emit(v, lean, 900 + j);
+            }
+            void Limb(Vec[] pts, int count, double z)
+            {
+                for (int j = 0; j < count; j++) Emit(SamplePolyline(pts, (j + 0.5) / count), 0, z + j);
+            }
+            Limb(new[] { neck, hip }, counts[1], 500);
+            Limb(new[] { neck, shP, elP, handPlus }, counts[2], 1000);
+            Limb(new[] { neck, shM, elM, handMinus }, counts[3], 1100);
+            Limb(new[] { hp, kp, fp }, counts[4], 300);
+            Limb(new[] { hm, km, fm }, counts[5], 200);
+            return result;
+        }
+
+        // ---------- 爱心呼吸 / 双环星轨：重拍放大，始终在舞台内 ----------
+        Pose[] Formation(int n, Tempo T)
+        {
+            RectD s = Stage;
+            double b = T.Beat - modeBeat0;
+            double a = M.Clamp(Amp, 0.3, 2);
+            double pulse = M.Clamp(T.Pulse, 0, 1);
+            double r = Math.Min(s.W, s.H) * 0.34;
+            double swell = 1 + 0.12 * a * pulse;
+            double scale = Math.Min(BaseScale, Math.Max(0.15, 5 * r / Math.Max(n * IconSize, 1))) * (1 + 0.08 * pulse);
+            var result = new Pose[n];
+            for (int i = 0; i < n; i++)
+            {
+                double x, y, rot;
+                if (n == 1) { x = y = rot = 0; }
+                else if (Mode == DanceMode.Heart)
+                {
+                    double t = 2 * Math.PI * i / n;
+                    double sn = Math.Sin(t);
+                    x = 16 * sn * sn * sn / 17;
+                    y = (13 * Math.Cos(t) - 5 * Math.Cos(2 * t) - 2 * Math.Cos(3 * t) - Math.Cos(4 * t) + 2) / 17;
+                    rot = 0.12 * a * Math.Sin(Math.PI * b / 2 + t);
+                    x *= 1 + 0.035 * Math.Sin(Math.PI * b / 2);
+                }
+                else
+                {
+                    int outer = (n + 1) / 2;
+                    bool inner = i >= outer;
+                    int count = inner ? n - outer : outer;
+                    double t = 2 * Math.PI * (inner ? i - outer : i) / count + (inner ? 1 : -1) * b * Math.PI / 8;
+                    double rr = inner ? 0.54 : 1;
+                    x = rr * Math.Cos(t); y = rr * Math.Sin(t);
+                    rot = 0.18 * a * Math.Sin(t);
+                }
+                result[i] = new Pose(new Vec(s.MidX + x * r * swell, s.MidY + y * r * swell), rot, scale, scale, 1, i);
             }
             return result;
         }
