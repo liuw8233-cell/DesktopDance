@@ -88,7 +88,7 @@ namespace DesktopDance
                 Check(headMin > 0.2 && headMax < 2.0, "头的位置合理");
             }
 
-            // 2. 四种队形 × 全屏 / 竖屏 × 不同数量
+            // 2. 所有队形 × 全屏 / 竖屏 × 不同数量
             var stages = new (string name, RectD r)[]
             {
                 ("全屏", new RectD(56, 40, 1920 - 112, 1040 - 70)),
@@ -212,7 +212,15 @@ namespace DesktopDance
                     {
                         string t = DanceModes.Title(m);
                         if (string.IsNullOrWhiteSpace(t) || !seen.Add(t)) both = false;
-                        if (DanceModes.LogName(m) != (m == DanceMode.Snake ? "列队" : m == DanceMode.Figure ? "打篮球" : m == DanceMode.Groove ? "律动" : "自由")) logStays = false;
+                        string expected = m switch
+                        {
+                            DanceMode.Snake => "列队", DanceMode.Figure => "打篮球",
+                            DanceMode.Groove => "律动", DanceMode.Free => "自由",
+                            DanceMode.Shuffle => "鬼步舞", DanceMode.Boxing => "拳击",
+                            DanceMode.Jacks => "开合跳", DanceMode.Heart => "爱心",
+                            DanceMode.Orbit => "双环星轨", _ => ""
+                        };
+                        if (DanceModes.LogName(m) != expected || (lg == Lang.Zh && t != expected)) logStays = false;
                     }
                 }
                 L.Current = Lang.En;
@@ -220,7 +228,7 @@ namespace DesktopDance
                 L.Current = Lang.Zh;
                 bool zh = DanceModes.Title(DanceMode.Figure) == "打篮球" && L.T("中", "en") == "中" && new Msg("中", "en").Text == "中";
                 L.Current = keep;
-                Check(both && en && zh, "界面语言：四个模式名中英文各一套，切换语言后立刻换过来");
+                Check(both && en && zh, "界面语言：所有模式名中英文各一套，切换语言后立刻换过来");
                 Check(logStays, "界面语言：日志里用的模式名始终是中文，不随界面语言变");
                 Check(L.Parse("zh") == Lang.Zh && L.Parse("EN") == Lang.En && L.Parse("") == null && L.Parse("fr") == null && L.Parse(null) == null
                       && L.Code(Lang.Zh) == "zh" && L.Code(Lang.En) == "en", "界面语言：设置文件里的 zh / en 能读能写，别的值当作没选过");
