@@ -87,7 +87,7 @@ enum SelfTest {
         check("时间戳全相同的动作文件被拒绝而不是崩溃", MotionClip(url: bad) == nil)
         try? FileManager.default.removeItem(at: bad)
 
-        // 四个模式在图标很少、很多时都能排出位置，且都是正常数字
+        // 所有模式在图标很少、很多时都能排出位置，且都是正常数字
         for n in [1, 5, 8, 20, 48, 96, 140] {
             for mode in DanceMode.allCases {
                 let ch = Choreographer()
@@ -107,7 +107,7 @@ enum SelfTest {
                 if !ok { check("\(mode.title) 模式，\(n) 个图标", false) }
             }
         }
-        check("四个模式 × 1 到 140 个图标：都能排出位置", failed == 0)
+        check("所有模式 × 1 到 140 个图标：都能排出位置", failed == 0)
         print(failed == 0 ? "全部通过" : "有 \(failed) 项失败")
         return failed == 0
     }
@@ -172,6 +172,11 @@ enum SelfTest {
             (.figure, [0.5, 5.0, 6.5, 9.0]),
             (.groove, [0.5, 1.02, 2.5, 3.02]),
             (.free, [0.03, 0.5, 2.03, 3.6]),
+            (.shuffle, [0.25, 0.75, 1.25, 1.75]),
+            (.boxing, [0.25, 0.5, 1.25, 1.5]),
+            (.jacks, [0.03, 0.5, 1, 1.5]),
+            (.heart, [0.03, 0.5, 2.03, 3.6]),
+            (.orbit, [0.03, 1, 2, 3]),
         ]
         for portrait in [false, true] {
             for (mode, beats) in plans {
