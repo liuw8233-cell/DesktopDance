@@ -265,7 +265,7 @@ namespace DesktopDance
         {
             public Button Start = null!, Pause = null!, Restore = null!;
             public ComboBox Mode = null!, Ball = null!, Language = null!;
-            public CheckBox Auto = null!, FollowMusic = null!, Names = null!, Hide = null!;
+            public CheckBox Auto = null!, FollowMusic = null!, Names = null!, Hide = null!, Overlay = null!;
             public Slider Speed = null!, Amp = null!, Count = null!;
             public TextBlock CountLabel = null!, Status = null!;
             public Settings Settings = null!;
@@ -275,7 +275,7 @@ namespace DesktopDance
         {
             Start = startBtn, Pause = pauseBtn, Restore = restoreBtn,
             Mode = modeBox, Ball = ballBox, Language = langBox,
-            Auto = autoChk, FollowMusic = sysChk, Names = labelChk, Hide = hideChk,
+            Auto = autoChk, FollowMusic = sysChk, Names = labelChk, Hide = hideChk, Overlay = overlayChk,
             Speed = speedSlider, Amp = ampSlider, Count = countSlider,
             CountLabel = countLabel, Status = status,
             Settings = settings,
