@@ -46,6 +46,8 @@ namespace DesktopDance
     {
         public const int GWL_EXSTYLE = -20;
         public const long WS_EX_TOOLWINDOW = 0x00000080L;
+        public const long WS_EX_TRANSPARENT = 0x00000020L, WS_EX_LAYERED = 0x00080000L, WS_EX_TOPMOST = 0x00000008L;
+        public static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
         public const long WS_EX_NOACTIVATE = 0x08000000L;
         public static readonly IntPtr HWND_BOTTOM = new IntPtr(1);
         public const uint SWP_NOSIZE = 0x0001, SWP_NOMOVE = 0x0002, SWP_NOZORDER = 0x0004, SWP_NOACTIVATE = 0x0010;
