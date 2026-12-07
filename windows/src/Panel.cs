@@ -106,7 +106,7 @@ namespace DesktopDance
             pauseBtn.Click += (s, e) => c.TogglePause();
             restoreBtn.Click += (s, e) => c.Stop(true);
 
-            modeBox.Width = 110;
+            modeBox.Width = 120;
             modeBox.Margin = new Thickness(0, 0, 10, 0);
             modeBox.SelectionChanged += (s, e) =>
             {
