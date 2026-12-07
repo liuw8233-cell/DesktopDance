@@ -214,6 +214,8 @@ namespace DesktopDance
             }
 
             rep.Line("");
+            await RowOverlay();
+            await AfterRestore(before, "悬浮蹦迪停止后");
             rep.Line(rep.Failed ? "结论：有失败项。" : "结论：安全相关的项全部通过（能开始、能恢复、恢复后舞台窗口没了、图标位置没变）。带「记录」的项见上，不算通过或失败。");
             ExitCode = rep.Failed ? 1 : 0;
         }
@@ -253,6 +255,43 @@ namespace DesktopDance
             if (b is ToggleButton t && wantChecked != null) t.IsChecked = wantChecked;
             b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             return await WaitUntil(took, wait);
+        }
+
+        async Task RowOverlay()
+        {
+            rep.Line("== 悬浮蹦迪：透明置顶与鼠标穿透 ==");
+            var button = new Button { Content = "Click-through test" };
+            bool received = false;
+            button.Click += (s, e) => received = true;
+            var under = new Window { Title = "DesktopDance overlay test target", Width = 300, Height = 140,
+                                     WindowStartupLocation = WindowStartupLocation.CenterScreen, Content = button };
+            try
+            {
+                under.Show();
+                rep.Check(await Press(ui.Overlay, true, () => c.Overlay), "停止时可以勾选悬浮蹦迪");
+                bool started = await Press(ui.Start, null, () => c.State != DanceState.Idle);
+                bool running = started && await WaitUntil(() => c.State == DanceState.Running, 45);
+                rep.Check(running, "悬浮舞台能启动");
+                if (!running) return;
+                await Task.Delay(2200);
+                IntPtr h = Native.FindWindow(null, StageTitle);
+                const long required = Native.WS_EX_LAYERED | Native.WS_EX_TRANSPARENT | Native.WS_EX_TOPMOST | Native.WS_EX_NOACTIVATE;
+                rep.Check(h != IntPtr.Zero && (Native.GetWindowLongPtr(h, Native.GWL_EXSTYLE).ToInt64() & required) == required,
+                          "舞台是透明分层、置顶、鼠标穿透且不激活的窗口");
+                rep.Check(!ui.Overlay.IsEnabled, "跳舞时不能切换舞台类型");
+                Shot("13-overlay.png");
+                await MouseClick(button);
+                rep.Soft(received, "鼠标点击穿过悬浮舞台，到达下方普通软件窗口（测试机可能拒绝模拟输入）");
+                rep.Check(c.State == DanceState.Running, "点击下方窗口没有停止舞蹈");
+                await Press(ui.Restore, null, () => c.State == DanceState.Idle);
+                rep.Check(c.State == DanceState.Idle && Native.FindWindow(null, StageTitle) == IntPtr.Zero, "恢复后透明舞台消失");
+            }
+            finally
+            {
+                c.EmergencyRestore();
+                under.Close();
+                c.SetOverlay(false);
+            }
         }
 
         async Task RowMode()
