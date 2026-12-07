@@ -1,7 +1,7 @@
 import AppKit
 
 enum DanceMode: Int, CaseIterable {
-    case snake, figure, groove, free
+    case snake, figure, groove, free, shuffle, boxing, jacks, heart, orbit
 
     var title: String {
         switch self {
@@ -9,6 +9,11 @@ enum DanceMode: Int, CaseIterable {
         case .figure: return T("打篮球", "Basketball")
         case .groove: return T("律动", "Groove")
         case .free: return T("自由", "Free")
+        case .shuffle: return T("鬼步舞", "Shuffle")
+        case .boxing: return T("拳击", "Boxing")
+        case .jacks: return T("开合跳", "Jumping Jacks")
+        case .heart: return T("爱心", "Heart")
+        case .orbit: return T("双环星轨", "Orbit")
         }
     }
 
@@ -18,7 +23,7 @@ enum DanceMode: Int, CaseIterable {
         case .snake: return 44
         case .figure: return 32
         case .groove: return 16
-        case .free: return 16
+        case .free, .shuffle, .boxing, .jacks, .heart, .orbit: return 16
         }
     }
 
@@ -28,6 +33,11 @@ enum DanceMode: Int, CaseIterable {
         case "figure", "打篮球", "basketball": return .figure
         case "groove", "律动": return .groove
         case "free", "自由": return .free
+        case "shuffle", "鬼步舞": return .shuffle
+        case "boxing", "拳击": return .boxing
+        case "jacks", "开合跳", "jumping jacks": return .jacks
+        case "heart", "爱心": return .heart
+        case "orbit", "双环星轨": return .orbit
         default: return nil
         }
     }
@@ -82,6 +92,8 @@ final class Choreographer {
         case .figure: return figure(n, tempo)
         case .groove: return groove(n, tempo)
         case .free: return free(n, tempo)
+        case .shuffle, .boxing, .jacks: return humanDance(n, tempo)
+        case .heart, .orbit: return formation(n, tempo)
         }
     }
 
@@ -517,6 +529,112 @@ final class Choreographer {
             out.append(Pose(p: p, rot: rot, sx: k * sx, sy: k * sy, alpha: 1, z: F(i)))
         }
         return out
+    }
+
+
+    // MARK: - 无球小人：鬼步舞、拳击、开合跳
+    private func humanDance(_ n: Int, _ T: Tempo) -> [Pose] {
+        guard n >= 8 else { return ring(n, T) }
+        let s = stage
+        let b = F(T.beat - modeBeat0)
+        let a = clamp(amp, 0.3, 2) * (0.85 + 0.15 * clamp(F(T.energy), 0, 1))
+        let w = sin(.pi * b), q = cos(.pi * b)
+        let p = sin(.pi * b / 2)
+        var x: F = 0, lift: F = 0, lean: F = 0, spread: F = 0.12
+        var footP: F = 0, footM: F = 0, stepP: F = 0, stepM: F = 0
+        var upperP: F = 0.45, upperM: F = 0.45, bendP: F = 0.6, bendM: F = 0.6
+        if mode == .shuffle {
+            x = 0.12 * a * p
+            lean = 0.16 * a * w
+            lift = 0.025 * a * (1 - abs(q))
+            stepP = 0.10 * a * w; stepM = -stepP
+            footP = 0.095 * a * max(0, q); footM = 0.095 * a * max(0, -q)
+            upperP = 0.65 + 0.42 * a * w; upperM = 0.65 - 0.42 * a * w
+            bendP = 1.15 + 0.35 * q; bendM = 1.15 - 0.35 * q
+        } else if mode == .boxing {
+            let jp = max(0, w) * max(0, w), jm = max(0, -w) * max(0, -w)
+            x = 0.055 * a * w; lean = 0.24 * a * w
+            lift = -0.035 * (1 - abs(w)); spread = 0.17
+            upperP = 0.72 + 0.95 * jp; upperM = 0.72 + 0.95 * jm
+            bendP = 1.85 * (1 - jp); bendM = 1.85 * (1 - jm)
+        } else {
+            let open = (1 - cos(.pi * b)) * 0.5
+            spread = 0.08 + 0.15 * a * open
+            lift = 0.075 * a * abs(w)
+            footP = lift; footM = lift
+            upperP = 0.13 + (2.55 + 0.18 * a) * open; upperM = upperP
+            bendP = 0.15 * (1 - open); bendM = bendP
+        }
+        let hip = CGPoint(x: x, y: 0.41 + lift)
+        let up = CGPoint(x: sin(lean), y: cos(lean))
+        let right = CGPoint(x: cos(lean), y: -sin(lean))
+        let neck = hip + up * 0.29
+        let head = neck + up * 0.115
+        let shP = neck + right * 0.085, shM = neck - right * 0.085
+        func dir(_ side: F, _ angle: F) -> CGPoint {
+            CGPoint(x: side * sin(angle), y: -cos(angle))
+        }
+        let elP = shP + dir(1, upperP) * 0.15
+        let elM = shM + dir(-1, upperM) * 0.15
+        let handPlus = elP + dir(1, upperP + bendP) * 0.15
+        let handMinus = elM + dir(-1, upperM + bendM) * 0.15
+        let hp = hip + CGPoint(x: 0.05, y: 0), hm = hip - CGPoint(x: 0.05, y: 0)
+        let lp = ik(hp, CGPoint(x: x + spread + stepP, y: footP), 0.23, 0.23, bend: 1)
+        let lm = ik(hm, CGPoint(x: x - spread + stepM, y: footM), 0.23, 0.23, bend: -1)
+        let h = max(1, min(s.height * 0.78, s.width * 0.68))
+        let origin = CGPoint(x: s.midX, y: s.midY - h * 0.5)
+        let weights: [F] = [0.49, 0.29, 0.38, 0.38, 0.46, 0.46]
+        let counts = allocate(n, weights)
+        let scale = min(baseScale, max(0.20, 2.46 * h / F(n) / max(iconSize, 1)))
+        var out: [Pose] = []
+        out.reserveCapacity(n)
+        func emit(_ v: CGPoint, _ rot: F, _ z: F) {
+            out.append(Pose(p: origin + v * h, rot: rot, sx: scale, sy: scale, alpha: 1, z: z))
+        }
+        for j in 0..<counts[0] {
+            let t = 2 * F.pi * F(j) / F(counts[0])
+            let v = counts[0] < 3 ? head : head + CGPoint(x: cos(t), y: sin(t)) * 0.078
+            emit(v, lean, 900 + F(j))
+        }
+        func limb(_ pts: [CGPoint], _ count: Int, _ z: F) {
+            for j in 0..<count { emit(samplePolyline(pts, (F(j) + 0.5) / F(count)), 0, z + F(j)) }
+        }
+        limb([neck, hip], counts[1], 500)
+        limb([neck, shP, elP, handPlus], counts[2], 1000)
+        limb([neck, shM, elM, handMinus], counts[3], 1100)
+        limb([hp, lp.joint, lp.end], counts[4], 300)
+        limb([hm, lm.joint, lm.end], counts[5], 200)
+        return out
+    }
+
+    // MARK: - 爱心呼吸 / 双环星轨
+    private func formation(_ n: Int, _ T: Tempo) -> [Pose] {
+        let s = stage
+        let b = F(T.beat - modeBeat0)
+        let a = clamp(amp, 0.3, 2), pulse = clamp(F(T.pulse), 0, 1)
+        let r = min(s.width, s.height) * 0.34
+        let swell = 1 + 0.12 * a * pulse
+        let scale = min(baseScale, max(0.15, 5 * r / max(F(n) * iconSize, 1))) * (1 + 0.08 * pulse)
+        return (0..<n).map { i in
+            var x: F = 0, y: F = 0, rot: F = 0
+            if n > 1 && mode == .heart {
+                let t = 2 * F.pi * F(i) / F(n), sn = sin(t)
+                x = 16 * sn * sn * sn / 17
+                y = (13 * cos(t) - 5 * cos(2 * t) - 2 * cos(3 * t) - cos(4 * t) + 2) / 17
+                rot = 0.12 * a * sin(.pi * b / 2 + t)
+                x *= 1 + 0.035 * sin(.pi * b / 2)
+            } else if n > 1 {
+                let outer = (n + 1) / 2
+                let inner = i >= outer
+                let count = inner ? n - outer : outer
+                let t = 2 * F.pi * F(inner ? i - outer : i) / F(count) + (inner ? 1 : -1) * b * .pi / 8
+                let rr: F = inner ? 0.54 : 1
+                x = rr * cos(t); y = rr * sin(t)
+                rot = 0.18 * a * sin(t)
+            }
+            return Pose(p: CGPoint(x: s.midX + x * r * swell, y: s.midY + y * r * swell),
+                        rot: rot, sx: scale, sy: scale, alpha: 1, z: F(i))
+        }
     }
 
     // MARK: - 自由：聚在中央顺时针流动，鼓点一响向外弹开，再弹性收回
