@@ -225,6 +225,7 @@ namespace DesktopDance
         public StageHost Host { get; }
         public event Action? Clicked;
         readonly ScreenInfo screen;
+        readonly bool overlay;
         IntPtr hwnd;
         bool pinnedAboveDesktop;      // 退路生效后，不再把自己往最底下按
 
@@ -233,28 +234,31 @@ namespace DesktopDance
         /// <summary>层级不正常时给用户看的话（中英文）；正常时是空的。</summary>
         public Msg LayerProblem { get; private set; } = Msg.None;
 
-        public StageWindow(ScreenInfo sc, StageHost host)
+        public StageWindow(ScreenInfo sc, StageHost host, bool overlay = false)
         {
             screen = sc;
+            this.overlay = overlay;
             Host = host;
             Title = "DesktopDance Stage";
             WindowStyle = WindowStyle.None;
             ResizeMode = ResizeMode.NoResize;
             ShowInTaskbar = false;
             ShowActivated = false;
-            Topmost = false;
+            Topmost = overlay;
             Focusable = false;
             WindowStartupLocation = WindowStartupLocation.Manual;
             Left = sc.MonX / sc.Scale;
             Top = sc.MonY / sc.Scale;
             Width = sc.MonW / sc.Scale;
             Height = sc.MonH / sc.Scale;
-            Background = Brushes.Black;
+            AllowsTransparency = overlay;
+            Background = overlay ? Brushes.Transparent : Brushes.Black;
+            if (overlay) { IsHitTestVisible = false; host.IsHitTestVisible = false; }
             host.HorizontalAlignment = HorizontalAlignment.Left;
             host.VerticalAlignment = VerticalAlignment.Top;
             Content = host;
             // 有遮罩时真实图标看不见，点一下桌面就停止（免得隔着遮罩误操作）
-            MouseDown += (s, e) => { e.Handled = true; Clicked?.Invoke(); };
+            if (!overlay) MouseDown += (s, e) => { e.Handled = true; Clicked?.Invoke(); };
         }
 
         public void Open()
@@ -262,9 +266,25 @@ namespace DesktopDance
             var helper = new WindowInteropHelper(this);
             hwnd = helper.EnsureHandle();
             long ex = Native.GetWindowLongPtr(hwnd, Native.GWL_EXSTYLE).ToInt64();
-            Native.SetWindowLongPtr(hwnd, Native.GWL_EXSTYLE, new IntPtr(ex | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOOLWINDOW));
+            Native.SetWindowLongPtr(hwnd, Native.GWL_EXSTYLE, new IntPtr(ex | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOOLWINDOW | (overlay ? Native.WS_EX_TRANSPARENT : 0L)));
             HwndSource? src = HwndSource.FromHwnd(hwnd);
             src?.AddHook(WndProc);
+            if (overlay)
+            {
+                // 分层窗口 + TRANSPARENT 让点击穿过整张舞台（包括图标像素），不抢输入焦点。
+                // 先确认安全标志，失败时由控制器撤掉窗口，不降级为挡住鼠标的置顶层。
+                const long required = Native.WS_EX_LAYERED | Native.WS_EX_TRANSPARENT | Native.WS_EX_NOACTIVATE;
+                if ((Native.GetWindowLongPtr(hwnd, Native.GWL_EXSTYLE).ToInt64() & required) != required)
+                    throw new InvalidOperationException("Could not enable click-through overlay");
+                Show();
+                bool placed = Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, screen.MonX, screen.MonY, screen.MonW, screen.MonH, Native.SWP_NOACTIVATE);
+                long actual = Native.GetWindowLongPtr(hwnd, Native.GWL_EXSTYLE).ToInt64();
+                if (!placed || (actual & (required | Native.WS_EX_TOPMOST)) != (required | Native.WS_EX_TOPMOST))
+                    throw new InvalidOperationException("Could not keep the overlay topmost and click-through");
+                LayerNote = "软件上层（透明、鼠标穿透）";
+                Log.Write("舞台窗口层级：" + LayerNote);
+                return;
+            }
             ToBottom();
             Show();
             ToBottom();
@@ -344,7 +364,7 @@ namespace DesktopDance
 
         IntPtr WndProc(IntPtr h, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
-            if (msg == Native.WM_WINDOWPOSCHANGING && lParam != IntPtr.Zero)
+            if (!overlay && msg == Native.WM_WINDOWPOSCHANGING && lParam != IntPtr.Zero)
             {
                 // 不管谁想把它往上提，都按回最底下
                 WINDOWPOS wp = Marshal.PtrToStructure<WINDOWPOS>(lParam);

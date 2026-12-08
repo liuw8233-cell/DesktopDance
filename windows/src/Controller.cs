@@ -51,6 +51,9 @@ namespace DesktopDance
         string ballName = "";
 
         public DanceMode Mode { get => mode; set { if (mode != value) { mode = value; ModeChanged(); } } }
+        // 舞台类型只在停止状态切换：WPF 透明窗口必须在创建 HWND 前配置。
+        public bool Overlay { get; private set; }
+        public void SetOverlay(bool value) { if (State == DanceState.Idle) { Overlay = value; Changed?.Invoke(); } }
         public bool Portrait { get => portrait; set { if (portrait != value) { portrait = value; LayoutStage(true); } } }
         public bool ShowGuide { get => showGuide; set { if (showGuide != value) { showGuide = value; LayoutStage(false); } } }
         public bool ShowLabels { get => showLabels; set { if (showLabels != value) { showLabels = value; RefreshLabels(); } } }
@@ -225,14 +228,14 @@ namespace DesktopDance
             stageH = sc.MonH / k;
             visibleLocal = new RectD((sc.WorkX - sc.MonX) / k, (sc.MonY + sc.MonH - sc.WorkY - sc.WorkH) / k, sc.WorkW / k, sc.WorkH / k);
             AssignHomes(res);
-            curtainNote = res.CurtainNote;
-            curtainProblem = res.CurtainProblem;
+            curtainNote = Overlay ? "透明悬浮层" : res.CurtainNote;
+            curtainProblem = Overlay ? Msg.None : res.CurtainProblem;
 
             try
             {
                 var host = new StageHost(stageW, stageH, res.IconDip, res.CellW - 6, k, items);
-                host.SetCurtain(res.Curtain, res.CurtainColor);
-                var wnd = new StageWindow(sc, host);
+                if (!Overlay) host.SetCurtain(res.Curtain, res.CurtainColor);
+                var wnd = new StageWindow(sc, host, Overlay);
                 wnd.Clicked += () => { Log.Write("点击桌面，停止"); Stop(true); };
                 Begin(wnd, res, reload);
             }
@@ -310,7 +313,8 @@ namespace DesktopDance
             lastPoses = home;
             RefreshLabels();
             wnd.Open();
-            if (staleStage != null) staleDeadline = Clock.Now + 1.0;
+            if (Overlay) CloseStaleStage(); // 避免两张透明舞台短暂重叠
+            else if (staleStage != null) staleDeadline = Clock.Now + 1.0;
             stageUp = true;
             layerNote = wnd.LayerProblem;
             BeginTransition(home, 1.1, 0.5);
@@ -395,7 +399,7 @@ namespace DesktopDance
         public void Stop(bool animated)
         {
             if (State == DanceState.Idle) return;
-            if (State == DanceState.Running && animated)
+            if (State == DanceState.Running && animated && !Overlay)
             {
                 StopAudio();
                 State = DanceState.Stopping;
@@ -579,7 +583,7 @@ namespace DesktopDance
         {
             var p = new Pose[items.Count];
             for (int i = 0; i < items.Count; i++)
-                p[i] = new Pose(items[i].Home, 0, 1, 1, items[i].IsGuest ? guestAlpha : 1, i);
+                p[i] = new Pose(items[i].Home, 0, 1, 1, Overlay ? 0 : (items[i].IsGuest ? guestAlpha : 1), i);
             return p;
         }
 
@@ -599,7 +603,7 @@ namespace DesktopDance
             var all = new Pose[items.Count];
             Array.Copy(dancing, all, dancing.Length);
             for (int i = dancing.Length; i < all.Length; i++)
-                all[i] = new Pose(items[i].Home, 0, 1, 1, items[i].IsGuest ? 0 : 1, i - 10000);     // z 很小：跳舞的图标从它们上面经过
+                all[i] = new Pose(items[i].Home, 0, 1, 1, Overlay || items[i].IsGuest ? 0 : 1, i - 10000);     // z 很小：跳舞的图标从它们上面经过
             return all;
         }
 
@@ -639,8 +643,8 @@ namespace DesktopDance
             dance.Y += 40;
             dance.H -= 40 + 30;
             choreo.Stage = dance;
-            choreo.GrooveUsesHomes = !portrait;
-            wnd.Host.SetGuide(showGuide && portrait ? guideRect : null);
+            choreo.GrooveUsesHomes = !portrait && !Overlay;
+            wnd.Host.SetGuide(!Overlay && showGuide && portrait ? guideRect : null);
             if (animated && State == DanceState.Running) BeginTransition(lastPoses, 0.6, 0.2);
         }
 
@@ -762,7 +766,8 @@ namespace DesktopDance
                                           "No sound right now, so it is dancing to the built-in beat. It will follow as soon as music plays"));
                         if (!curtainProblem.IsEmpty) parts.Add(curtainProblem.Text);        // 壁纸正常铺上了就不用说；铺不上才说明背景为什么变了
                         if (!layerNote.IsEmpty) parts.Add(layerNote.Text);
-                        if (!HotKeys.EscapeRegistered) parts.Add(L.T("Esc 被别的软件占用了，恢复请点「恢复桌面」或在桌面上点一下",
+                        if (Overlay) parts.Add(L.T("悬浮蹦迪：鼠标可穿透，按 Esc 或恢复桌面退出", "Overlay: click-through; press Esc or Restore to stop"));
+                        if (!HotKeys.EscapeRegistered) parts.Add(Overlay ? L.T("Esc 被占用，请点恢复桌面", "Esc is taken; click Restore") : L.T("Esc 被别的软件占用了，恢复请点「恢复桌面」或在桌面上点一下",
                                                                      "Esc is taken by another app; click Restore or click the desktop instead"));
                         break;
                 }

@@ -19,6 +19,7 @@ namespace DesktopDance
         readonly Button restoreBtn = new Button();
         readonly ComboBox modeBox = new ComboBox();
         readonly CheckBox autoChk = new CheckBox();
+        readonly CheckBox overlayChk = new CheckBox { Margin = new Thickness(0, 0, 0, 9) };
         readonly ComboBox ballBox = new ComboBox();
         readonly CheckBox sysChk = new CheckBox();
         readonly Slider speedSlider = new Slider { Minimum = 0.5, Maximum = 2, Value = 1 };
@@ -106,7 +107,7 @@ namespace DesktopDance
             pauseBtn.Click += (s, e) => c.TogglePause();
             restoreBtn.Click += (s, e) => c.Stop(true);
 
-            modeBox.Width = 110;
+            modeBox.Width = 120;
             modeBox.Margin = new Thickness(0, 0, 10, 0);
             modeBox.SelectionChanged += (s, e) =>
             {
@@ -117,6 +118,7 @@ namespace DesktopDance
             };
             autoChk.VerticalAlignment = VerticalAlignment.Center;
             autoChk.Click += (s, e) => { c.AutoSwitch = autoChk.IsChecked == true; Refresh(); };
+            overlayChk.Click += (s, e) => { c.SetOverlay(overlayChk.IsChecked == true); Refresh(); };
 
             // 以前这里有一行「舞台」（全屏 / 9:16 竖屏 + 取景框），已经拿掉：固定用全屏。
             // 竖屏排版的代码还在 DanceController.Portrait / Choreographer 里，只是界面上不再露出。
@@ -179,6 +181,7 @@ namespace DesktopDance
             var stack = new StackPanel { Margin = new Thickness(16, 14, 16, 14) };
             stack.Children.Add(Row(startBtn, pauseBtn, restoreBtn));
             stack.Children.Add(Row(capMode, modeBox, autoChk));
+            stack.Children.Add(overlayChk);
             stack.Children.Add(Row(capBall, ballBox));
             stack.Children.Add(sysChk);
             stack.Children.Add(SliderRow(capSpeed, speedSlider));
@@ -210,6 +213,8 @@ namespace DesktopDance
                 pauseBtn.Content = L.T("暂停", "Pause");
                 restoreBtn.Content = L.T("恢复桌面", "Restore");
                 autoChk.Content = L.T("自动切换", "Auto switch");
+                overlayChk.Content = L.T("悬浮蹦迪（软件上方，鼠标穿透）", "Overlay above apps (click-through)");
+                overlayChk.ToolTip = L.T("停止后切换。开启时只画跳舞图标，不铺壁纸，不拦鼠标。", "Change when stopped. Draws only dancing icons, without wallpaper or blocking mouse input.");
                 labelChk.Content = L.T("图标名称", "Names");
                 sysText.Text = L.T("跟着电脑正在播放的音乐跳", "Follow the music playing on this PC");
                 hideText.Text = L.T("截屏 / 录屏时隐藏本窗口", "Hide this window from screenshots / recordings");
@@ -260,7 +265,7 @@ namespace DesktopDance
         {
             public Button Start = null!, Pause = null!, Restore = null!;
             public ComboBox Mode = null!, Ball = null!, Language = null!;
-            public CheckBox Auto = null!, FollowMusic = null!, Names = null!, Hide = null!;
+            public CheckBox Auto = null!, FollowMusic = null!, Names = null!, Hide = null!, Overlay = null!;
             public Slider Speed = null!, Amp = null!, Count = null!;
             public TextBlock CountLabel = null!, Status = null!;
             public Settings Settings = null!;
@@ -270,7 +275,7 @@ namespace DesktopDance
         {
             Start = startBtn, Pause = pauseBtn, Restore = restoreBtn,
             Mode = modeBox, Ball = ballBox, Language = langBox,
-            Auto = autoChk, FollowMusic = sysChk, Names = labelChk, Hide = hideChk,
+            Auto = autoChk, FollowMusic = sysChk, Names = labelChk, Hide = hideChk, Overlay = overlayChk,
             Speed = speedSlider, Amp = ampSlider, Count = countSlider,
             CountLabel = countLabel, Status = status,
             Settings = settings,
@@ -308,6 +313,8 @@ namespace DesktopDance
                 restoreBtn.IsEnabled = st != DanceState.Idle;
                 modeBox.SelectedIndex = Array.IndexOf(DanceModes.All, c.Mode);
                 autoChk.IsChecked = c.AutoSwitch;
+                overlayChk.IsChecked = c.Overlay;
+                overlayChk.IsEnabled = st == DanceState.Idle;
                 labelChk.IsChecked = c.ShowLabels;
                 sysChk.IsChecked = c.UseSystemAudio;
                 countLabel.Text = c.TargetCount.ToString();

@@ -14,7 +14,7 @@ name: Windows build
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'feat/extra-dance-moves']
     tags: ['v*']
     paths:
       - 'windows/**'
@@ -199,6 +199,22 @@ jobs:
           gh release upload win-v1.0 DesktopDance-win.exe --repo "${{ github.repository }}" --clobber
           if ($LASTEXITCODE -ne 0) { exit 1 }
           "Uploaded DesktopDance-win.exe to release win-v1.0."
+
+      # 独立开发分支：所有测试通过后发布免安装的预览 EXE，不替换原版 Release。
+      - name: Publish Windows overlay preview
+        if: github.ref == 'refs/heads/feat/extra-dance-moves' && github.event_name != 'pull_request'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "v0.2-overlay-preview"
+          gh release view $tag --repo "${{ github.repository }}" *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "DesktopDance Windows Overlay Preview" --prerelease --notes "Nine dance modes and click-through overlay. Windows x64 standalone."
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+          gh release upload $tag DesktopDance-win.exe --repo "${{ github.repository }}" --clobber
+          if ($LASTEXITCODE -ne 0) { exit 1 }
 
       # 挂到 Release（只在推送 v 标签时）
       - name: Attach exe to the tagged release (v* tags only)
